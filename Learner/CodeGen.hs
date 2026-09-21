@@ -40,6 +40,7 @@ import Learner.Config hiding (POS)
 import Learner.DecisionTree
 
 import Debug.Trace(trace)
+--import Data.ByteString (concatMap)
 
 type Types = Map.Map String [Label]
 
@@ -66,7 +67,6 @@ query cfg trees [a,b] = do
   return [fst e', snd e']
 
 
-
 pattern2context cfg pattern patts smarts =
   CodeContext (map (\(QueryPattern {idx=v, var_type=ty}) -> (Vr v,ty)) pattern)
               (map (zipWith (\(QueryPattern {idx=v, var_type=ty}) n -> (n,Vr v,ty)) pattern) patts)
@@ -74,9 +74,9 @@ pattern2context cfg pattern patts smarts =
 
 learnPattern cfg cnc gr name cctxt = do
 
-    putStrLn ("== " ++ showIdent name ++ " ==" )
-    putStrLn ("Patterns: ")
-    mapM_ (print . hsep . punctuate (pp ';') . map (\(n,_,_) -> ppNode n)) (patterns cctxt)
+    --putStrLn ("== " ++ showIdent name ++ " ==" )
+    --putStrLn ("Patterns: ")
+    --mapM_ (print . hsep . punctuate (pp ';') . map (\(n,_,_) -> ppNode n)) (patterns cctxt)
 
     let res = fmap (Map.fromListWith (++)) $ runGenM $ do
                 patt <- anyOf (patterns cctxt)
@@ -96,6 +96,8 @@ learnPattern cfg cnc gr name cctxt = do
       Ok m    -> return m
       Bad msg -> fail msg
 
+    trace ("DEBUG " ++ showIdent name ++ " Map.size m=" ++ show (Map.size m) ++ " stopping=" ++ show (cfgSyntaxStopping cfg)) (return ())
+
     terms <- forM (Map.toList m) $ \((t0,dim_dataset,dim_inh),dataset) -> do
      -- examples
       when (cfgVerbose cfg) $ do
@@ -108,6 +110,8 @@ learnPattern cfg cnc gr name cctxt = do
 
       let types = map (\(_,_,ty)->ty) (fst (head dataset))
           (freq, accuracy,_,t, dt) = instantiate types dim_dataset dataset t0 []
+
+      trace ("DEBUG ACCURACY " ++ showIdent name ++ " base t0 accuracy=" ++ show accuracy) (return ())
 
       if (dim_dataset == 0 || dim_inh > 0) && accuracy > cfgSyntaxStopping cfg
         then do when (cfgVerbose cfg) $ do
@@ -136,7 +140,8 @@ learnPattern cfg cnc gr name cctxt = do
                           return (t, freq)
 
                     | otherwise -> do
-                          cross_breed types dim_dataset dataset ins t0 subst0 rest
+                          
+                          trace (show accuracy) $  cross_breed types dim_dataset dataset ins t0 subst0 rest
                   [] -> do
                     return (Empty,0)
 
@@ -213,10 +218,11 @@ learnPattern cfg cnc gr name cctxt = do
            dataset' = map (selectVars subst0'') dataset
            ins@(freq, accuracy, _, t, dt) = instantiate types dim_dataset dataset' t0 subst0''
        in
-        if abs(accuracy - acc0) < 0.05
-          then if null rest then 
+        trace ("DEBUG ACCURACY cross_breed acc0=" ++ show acc0 ++ " accuracy=" ++ show accuracy) $
+        if abs (accuracy - acc0) <  cfgSyntaxDiff cfg
+          then if null rest then
             return (t0', freq0)
-            else cross_breed types dim_dataset dataset ins0 t0 subst0 rest
+            else cross_breed  types dim_dataset dataset ins0 t0 subst0 rest
           else if null rest || accuracy > cfgSyntaxStopping cfg
                  then do when (cfgVerbose cfg) $ do
                            putStrLn ""
@@ -305,8 +311,9 @@ readCONLL cfg treebank = do
           case break (=='=') s of
             (x,'=':y) -> (x,y)
 
-matchEdges (p1, p2) (n1@(_,_,pos1,m1,rel1),n2@(_,_,pos2,m2,rel2)) = checkPos (pos p1) pos1 &&
-                    checkPos (pos p2) pos2 && checkRel (rel p1) rel1 && checkRel (rel p2) rel2 && checkMorpho (morpho p1) m1 && checkMorpho (morpho p2) m2
+matchEdges (p1, p2) (n1@(id1,_,pos1,m1,rel1),n2@(id2,_,pos2,m2,rel2)) = checkPos (pos p1) pos1 &&
+                    checkPos (pos p2) pos2 && checkRel (rel p1) rel1 && checkRel (rel p2) rel2 && checkMorpho (morpho p1) m1 && checkMorpho (morpho p2) m2 &&
+                    checkOrder p1 id1 id2 && checkOrder p2 id2 id1
   where
         checkRel p r = isNothing p || fromJust p == r
         checkMorpho q e = isNothing q || and (map (\m -> checkFeat m e) (fromJust q))
@@ -317,7 +324,17 @@ matchEdges (p1, p2) (n1@(_,_,pos1,m1,rel1),n2@(_,_,pos2,m2,rel2)) = checkPos (po
         checkFeat (feat, Not []) m2 = True
         checkFeat (feat, Not (v:val)) m2 | (feat, v) `elem` m2 = False
         checkFeat (feat, Not (v:val)) m2  = checkFeat (feat, Not val) m2
+
+        checkOrder p selfId otherId | not (hasIsPre (var_type p)) = True
+        checkOrder p selfId otherId = case lin_order p of
+                                        Before _ -> selfId < otherId
+                                        After _  -> selfId > otherId
+                                        NA       -> True
+
+        hasIsPre (RecType ltys) = any (\(l,_,_) -> l == cIsPre) ltys
+        hasIsPre _               = False
         checkPos pos p = isNothing pos || p `elem` (fromJust pos)
+
 
 
 
@@ -355,10 +372,7 @@ createPlaceholder cfg gr lbl con_typ fun1 con1 fun2 con2 =
                                              , let (QC (_,f),xs) = appForm value
                                              , f == con]))
 
-    typ = RecType ( (theLinLabel, [], Sort cStr)
-                  : if null values
-                      then []
-                      else [(lbl, [], QC q_con_typ)])
+    typ = RecType ((theLinLabel, [], Sort cStr) : if null values then [] else [(lbl, [], QC q_con_typ)])
 
     (q_con_typ,values) =
       case lookupOrigInfo gr (cRes, con_typ) of
@@ -426,9 +440,11 @@ combineTypes ts a_ps n_p = (ap_tys,cn_ty)
     filterHeadFields path used vr ty =
       case Map.lookup (reverse path) varTrees of
         Just ts -> let (ty_args_count0,ty') = unwrapTableTypes ty
+                       t0 = foldr (\lbl acc -> P acc lbl) (Vr vr) (reverse path)
                        ty_args_count
                           = foldl (\ty_args_count (_,t,_) ->
-                                      let t_args_count   = (Map.toList . Map.fromListWith (+)) (unwrapTables t)
+                                      let depth        = fromMaybe 0 (selectorDepth t0 t)
+                                          t_args_count  = (Map.toList . Map.fromListWith (+)) (take depth (unwrapTables t))
                                       in foldl (uncurry . increment) ty_args_count t_args_count)
                                   ty_args_count0
                                   ts
@@ -452,6 +468,18 @@ combineTypes ts a_ps n_p = (ap_tys,cn_ty)
         reapply ((arg,n):args) ty
           | n == 0    = reapply args ty
           | otherwise = Table arg (reapply args ty)
+
+
+        selectorDepth t0 t | t0 == t = Just 0
+        selectorDepth t0 (S t1 t2)   = case selectorDepth t0 t1 of
+                                          Just n  -> Just (n + 1)
+                                          Nothing -> selectorDepth t0 t2
+        selectorDepth t0 (C t1 t2)   = selectorDepth t0 t1 `mplus` selectorDepth t0 t2
+        selectorDepth t0 (App t1 t2) = selectorDepth t0 t1 `mplus` selectorDepth t0 t2
+        selectorDepth t0 (P t1 _)    = selectorDepth t0 t1
+        selectorDepth t0 (T _ rows)  = msum [selectorDepth t0 rt | (_,rt) <- rows]
+        selectorDepth t0 (R assigns) = msum [selectorDepth t0 rt | (_,(_,rt)) <- assigns]
+        selectorDepth _  _           = Nothing
 
     filterModFields used vr (RecType ltys) =
       RecType [(lbl,xs,filterModFields used' vr ty)
@@ -548,14 +576,34 @@ combineTerms gr funName ts mb_var_isPre n_p cn_ty argNames =
 
     normalizeTbl lbls ty t = reorderTables [] t
       where
+        field = foldr (\lbl t -> P t lbl) (Vr (idx n_p)) lbls
         reorderTables args (T (TTyped ty) [(PV v,t)]) = reorderTables ((ty,v):args) t
         reorderTables args t                          = reconstruct 1 args ty t
           where
             x i = identS ('x':if i == 1 then "" else show i)
 
+            countDims (Table _ res) = countDims res + 1
+            countDims _             = 0
+
+            getDepth t0 t | t0 == t = Just 0
+
+            getDepth t0 (S t1 t2) = case getDepth t0 t1 of
+                                        Just n  -> Just (n + 1)
+                                        Nothing -> getDepth t0 t2
+            getDepth t0 (C t1 t2)   = getDepth t0 t1 `mplus` getDepth t0 t2
+            getDepth t0 (App t1 t2) = getDepth t0 t1 `mplus` getDepth t0 t2
+            getDepth t0 (P t1 _)    = getDepth t0 t1
+            getDepth t0 (T _ rows)  = msum [getDepth t0 rt | (_,rt) <- rows]
+            getDepth t0 (R assigns) = msum [getDepth t0 rt | (_,(_,rt)) <- assigns]
+            getDepth _  _           = Nothing
+
+            compareDepths = case getDepth field t of
+                  Nothing    -> False
+                  Just depth -> depth >= countDims ty
+
             reconstruct i args (Table arg res) t =
               case pick arg args of
-                Nothing       -> T TRaw [(PV (x i),reconstruct (i+1) args res t)]
+                Nothing       -> if compareDepths then reconstruct i args res t else T TRaw [(PV (x i),reconstruct (i+1) args res t)]
                 Just (v,args) -> T TRaw [(PV v,    reconstruct i args res t)]
               where
                 pick x []     = Nothing
@@ -566,11 +614,11 @@ combineTerms gr funName ts mb_var_isPre n_p cn_ty argNames =
                                   Just (z,rest) -> Just (z,(x',y):rest)
 
             reconstruct i args _ t
-              | i > 1     = patch (foldr (\lbl t -> P t lbl) (Vr (idx n_p)) lbls) (i-1) t
+              | i > 1     = patch field (i-1) t
               | otherwise = t
 
             patch t0 n t
-              | match t0 t = foldl (\t i -> S t (Vr (x i))) t [1..n] 
+              | match t0 t = foldl (\t i -> S t (Vr (x i))) t [1..n]
               where
                 match t0 t
                   | t0 == t        = True
@@ -721,7 +769,7 @@ generateTerm gr env lbls ty0@(Q c) = select env
     select ((t,ty):env) =
       case firstValue gr env [] t ty ty0 of
         Just t  -> t
-        Nothing -> select env 
+        Nothing -> select env
 generateTerm gr env lbls ty0@(QC c) = select env
   where
     select []           =
@@ -732,7 +780,7 @@ generateTerm gr env lbls ty0@(QC c) = select env
     select ((t,ty):env) =
       case firstValue gr env [] t ty ty0 of
         Just t  -> t
-        Nothing -> select env 
+        Nothing -> select env
 
 firstValue gr env lbls t (Table arg res) ty0 = do
   t' <- select env

@@ -7,6 +7,9 @@ import GF.Grammar.Grammar(Label,ident2label)
 import Data.Char (toUpper)
 import System.IO
 import Data.Map as Map
+import Data.List (sortOn)
+import Data.Maybe (isNothing)
+import GHC.Rename.Unbound (notInScopeErr)
 
 type Node = (Int,String,String,[(String,String)],String)
 
@@ -20,6 +23,7 @@ data Config
       , cfgMinForms :: Int
       , cfgAnalyticTenses :: Bool
       , cfgSyntaxStopping :: Double
+      , cfgSyntaxDiff :: Double
       , cfgTrainSize :: Maybe Int
       , cfgSplit :: Float
       , cfgOutputFolder :: String
@@ -48,8 +52,9 @@ defaultConfig iso2 iso3 name =
          , cfgMinForms = 5
          , cfgAnalyticTenses = False
          , cfgSyntaxStopping = 0.95
+         , cfgSyntaxDiff = 0.05
          , cfgTrainSize = Nothing
-         , cfgSplit = 0.9
+         , cfgSplit = 0.8
          , cfgOutputFolder = "src"
          , cfgResultsFolder = "results"
          , cfgUpdPOS = \word pos -> pos
@@ -111,7 +116,7 @@ lookupUPOS tag = lookup pos_tags
       | otherwise           = lookup poss
 
 data Tag
-  = Tag 
+  = Tag
       { wikt_tag :: String
       , ud_tag   :: [(String,String)]
       , label    :: Label
@@ -130,7 +135,6 @@ instance Show Tag where
   show t = showIdent (ident t)
 
 
-
 all_tags = flip (zipWith id) [0..] $
 -- The following table describes how different features are described
 -- in Wiktionary, UD and GF. In GF, we have two ways to represent
@@ -140,7 +144,7 @@ all_tags = flip (zipWith id) [0..] $
   [tag "positive"        [("Degree","Pos")]           "posit"         "Posit"           "Degree"
   ,tag "comparative"     [("Degree","Compar")]        "compar"        "Compar"          "Degree"
   ,tag "superlative"     [("Degree","Sup")]           "superl"        "Superl"          "Degree"
- -- ,tag "infinitive"      []                           "inf"           "Inf"             "NonFinite"
+  ,tag "infinitive"      [("VerbForm","Inf")]                           "nonfinite"           "Nonfinite"             "NonFinite"
   ,tag "infinitive"      [("VerbForm","Inf")]        "infinitive"     "Infinitive"      "NonFinite"
   ,tag "past_participle" []                           "past_part"     "PastPart"        "Participle"
   ,tag "participle"      [("VerbForm","Part")]        "participle"    "Part"            "Participle"
@@ -151,8 +155,9 @@ all_tags = flip (zipWith id) [0..] $
   ,tag "proximal"        [("Distance","Proximal")]    "proximal"      "Proximal"        "Distance"
   ,tag "distal"          [("Distance","Distal")]      "distal"        "Distal"          "Distance"
   ,tag "present"         [("Tense","Pres")]           "pres"          "Pres"            "Tense"
+  ,tag "present"         [("Tense","Pres")]           "present"        "Present"            "Tense"
   ,tag "past"            [("Tense","Past")]           "past"          "Past"            "Tense"
- -- ,tag "aorist"          [("Tense","Past"), ("Aspect", "Imp")]           "aorist"        "Aorist"          "Tense"
+  ,tag "aorist"          [("Tense","Past")]           "aorist"        "Aorist"          "Tense"
   ,tag "imperfect"       [("Tense","Imp")]            "imperfect"     "Imperfect"       "Tense"
   ,tag "perfect"         [("Aspect", "Perf")]         "perfect"       "Perfect"         "Aspect"
   ,tag "pluperfect"      []                          "pluperf"        "Pluperf"         "Tense"
@@ -170,6 +175,7 @@ all_tags = flip (zipWith id) [0..] $
   ,tag "conditional"     [("Mood","Cnd")]             "conditional"   "Cond"            "Mood"
   ,tag "subjunctive"     [("Mood", "Sub")]           "subjunctive"   "Subj"            "Mood"
   ,tag "optative"        [("Mood", "Opt")]            "optative"      "Opt"             "Mood"
+  --,tag "optative"        [("Mood", "Opt")]            "subjunctive"      "Sub"             "Mood"
   ,tag "perfect"         []                           "perfect"       "Perfect"         "Tense"
   ,tag "pluperfect"      []                          "pluperf"       "Pluperf"         "Tense"
   ,tag "past-perfect"    []                          "past_perf"     "PastPerfect"     "Tense"
@@ -204,12 +210,15 @@ all_tags = flip (zipWith id) [0..] $
   ,tag "partitive"       [("Case","Par")]             "partitive"     "Par"             "Case"
   ,tag "illative"        [("Case","Ill")]             "illative"      "Ill"             "Case"
   ,tag "oblique"         [("Case","Obl")]             "oblique"       "Obl"             "Case"
-  ,tag "vocative"        [("Case","Voc")]             "voc"           "Voc"             "Case"
+ -- ,tag "vocative"        [("Case","Voc")]             "voc"           "Voc"             "Case"
+  ,tag "vocative"        [("Case","Voc")]             "vocative"           "Voc"             "Case"
   ,tag "possessive"      [("Case","Poss")]            "possessive"    "Poss"            "Case"
-  ,tag "def_nom"        [("Case","Nom"), ("Definite", "Def")]  "def_nom"    "Def_Nom"            "Case"
-  ,tag "def_dat"          [("Case","Dat"), ("Definite", "Def")]  "def_dat"    "Def_Dat"            "Case"
+  ,tag "def_nom"         [("Case","Nom"), ("Definite", "Def")]  "def_nom"    "Def_Nom"            "Case"
+  ,tag "def_dat"         [("Case","Dat"), ("Definite", "Def")]  "def_dat"    "Def_Dat"            "Case"
   ,tag "singular"        [("Number","Sing")]          "singular"      "Sg"              "Number"
-  ,tag "plural"          [("Number","Plur")]          "plural"        "Pl"              "Number"
+  ,tag "singular"        [("Number","Sing")]          "singular"      "PSg"              "Number"
+  ,tag "plural"          [("Number","Plur")]          "plural"        "Pl"              "PersNum"
+  ,tag "plural"          [("Number","Plur")]          "plural"        "PPl"              "PersNum"
   ,tag "dual"            [("Number","Dual")]          "dual"          "Dl"              "Number"
   ,tag "singular"        [("Number[psor]","Sing")]    "singular"      "SgPoss"          "NumberPoss"
   ,tag "plural"          [("Number[psor]","Plur")]    "plural"        "PlPoss"              "NumberPoss"
@@ -247,13 +256,19 @@ all_tags = flip (zipWith id) [0..] $
   ,tag ""                notInCorpus                  "c3"            ""                ""
   ,tag ""                notInCorpus                  ""              "NoMutation"      "Mutation"
   ,tag ""                notInCorpus                  ""              "Lenited"         "Mutation"
-  --,tag ""                notInCorpus                  "noAspect"      "noAspect"        "Aspect"
-  --,tag ""                [("Aspect", "Hab")]                           "progressive"    "Progressive"    "Aspect"
+  ,tag ""                []                  "noAspect"      "noAspect"        "Aspect"
+  --,tag ""                []           "progressive"    "Progressive"    "Aspect"
+  ,tag ""                [("Aspect", "Hab")]          "progressive"    "Progressive"    "Aspect"
   ,tag ""                [("Polarity", "Pos")]       "pos"               "Pos"          "Polarity"
    ,tag ""                [("Polarity", "Neg")]       "neg"               "Neg"          "Polarity"
+   ,tag ""                notInCorpus       "particle"               "Particle"          ""
+   ,tag ""                notInCorpus    "pres_optative" ""  ""
+    ,tag ""                notInCorpus    "perf_optative" ""  ""
+     ,tag ""                notInCorpus    "pres_admirative" ""  ""
+      ,tag ""                notInCorpus    "imperf_admirative" ""  ""
   ]
   where
-    tag wikt_tag umorph_tag label ident typ = Tag wikt_tag umorph_tag (ident2label (identS label)) (identS ident) (identS typ)
+    tag wikt_tag umorph_tag label ident typ = Tag wikt_tag umorph_tag (ident2label (identS label)) (identS ident) (identS typ) 
     notInCorpus = [("","")]
 
 

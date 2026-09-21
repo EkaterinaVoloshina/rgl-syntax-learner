@@ -1,5 +1,5 @@
 module Learner.Evaluation(eval, evalToUD, evalTerm, compareTrees, compareTree, equalTrees,
-interpretFun, interpret,constructTable, filterFields, lookupUDTag, lookupRecord, lookupValues, getParamValues, findType,
+interpretFun, constructTable, filterFields, lookupUDTag, lookupRecord, lookupValues, getParamValues, findType,
 contrast) where
 
 import qualified Data.Map as Map
@@ -11,6 +11,7 @@ import GF.Infra.Ident
 import GF.Grammar.Lookup
 import Control.Monad
 import Data.List
+import qualified Data.List
 import GF.Data.Operations
 import GF.Infra.Option
 import GF.Grammar.Printer
@@ -29,16 +30,23 @@ type GFTag = String
 data TypeTable = Tab GFTag UDTag [TypeTable] | Node GFTag UDTag | EmptyNode
     deriving (Show, Eq)
 
-type Condition = [GFTag]
-data AnnotatedTypeTable = ATab GFTag UDTag [AnnotatedTypeTable] | ANode GFTag UDTag Bool Condition | AEmptyNode
+
+data FunTable = FT GFTag [FunTable] | FN GFTag
+    deriving (Show)
+
+data AnnotatedTypeTable = ATab GFTag UDTag [AnnotatedTypeTable] | ANode GFTag UDTag Bool [GFTag] | AEmptyNode
     deriving (Show, Eq)
 
 data ParamTable = ParamT String [ParamTable] | ParamN String deriving (Show, Eq)
 
+allUDKeys (Tab _ ud ts) = map fst ud ++ concatMap allUDKeys ts
+allUDKeys (Node _ ud)   = map fst ud
+allUDKeys EmptyNode     = []
+
 exceptions = [P (P (Vr (identS "vp")) (LIdent (rawIdentS "c2"))) (LIdent (rawIdentS "s"))]
 
-eval gr cfg trees patts oType Nothing = (-1, [], [], 0)
-eval gr cfg trees patts oType (Just fun) = (fromIntegral (length (filter (`elem` res') res)) / fromIntegral (length res), filter (`notElem` res') res, result, length res)
+eval gr cfg trees patts oType Nothing = (-1, [], [], [], 0)
+eval gr cfg trees patts oType (Just fun) = (fromIntegral (length (filter (`elem` res') res)) / fromIntegral (length res), filter (`notElem` res') res, res', result, length res)
     where
         (CncFun _ f _ _) = snd $ head (snd fun)
         (L _ abs) = fromJust f
@@ -46,7 +54,6 @@ eval gr cfg trees patts oType (Just fun) = (fromIntegral (length (filter (`elem`
         headType = showIdent (idx (head patts))
         getMapTypes (RecType ts) = Map.fromList (map (\(LIdent l, _, t) -> (showRawIdent l, concatMap (\x -> constructTable x gr cfg (toTitle (cfgIso3 cfg))) (constParam (findType cfg l t)))) ts)
 
-        --patts1 = map (\(x, y) -> ((cfgDefaults cfg) cfg x, (cfgDefaults cfg) cfg y)) patts
         args' =  Map.fromList (map (\p -> (showIdent (idx p), getMapTypes (var_type p))) patts)
 
         result = concatMap (\x -> map (\y -> (fst x, y)) (snd x)) (concatMap (evalTerm gr cfg oType args') rs)
@@ -60,10 +67,12 @@ eval gr cfg trees patts oType (Just fun) = (fromIntegral (length (filter (`elem`
 
         toTitle (c:cs) = toUpper c:cs
 
-constParam [[]] = []
-constParam xs | (nub $ map length xs) == [1] = nub $ map (\[x] -> ParamN x) xs
-constParam xs = map (uncurry getParamT) (Map.toList $ Map.fromListWith(++) (map (\(x':xs') -> (x', [xs'])) xs))
-    where 
+constParam xxs = go (filter (not . null) xxs)
+    where
+        go [] = []
+        go xs | (nub $ map length xs) == [1] = nub $ map (\[x] -> ParamN x) xs
+        go xs = map (uncurry getParamT) (Map.toList $ Map.fromListWith (++) (map (\(x':xs') -> (x', [xs'])) xs))
+
         getParamT x [[]] = ParamN x
         getParamT x y  =  ParamT x (constParam y)
 
@@ -72,10 +81,13 @@ constParam xs = map (uncurry getParamT) (Map.toList $ Map.fromListWith(++) (map 
 -- TODO: non binary
 getUpdatedPatterns patts head  ((b1, b2), (p1, p2)) = if head == b1 then [update b1 (Just b2) (toFeat p1) (findPattern b1 patts), update b2 Nothing (toFeat p2) (findPattern b2 patts)] else [update b2 Nothing (toFeat p2) (findPattern b2 patts), update b1 (Just b2) (toFeat p1) (findPattern b1 patts)]
     where
-            update b (Just b2) p1 p2 | isJust (morpho p2) = p2 {morpho = Just (fromJust (morpho p2) ++  p1), lin_order = Before b2}
+            update b (Just b2) p1 p2 | isJust (morpho p2) = p2 {morpho = Just (nubFeats (fromJust (morpho p2) ++  p1)), lin_order = Before b2}
             update b (Just b2) p1 p2 | isNothing (morpho p2) = p2 {morpho = Just p1, lin_order = Before b2}
-            update b Nothing p1 p2 | isJust (morpho p2)= p2 {morpho =Just (fromJust (morpho p2) ++  p1)}
+            update b Nothing p1 p2 | isJust (morpho p2)= p2 {morpho =Just (nubFeats (fromJust (morpho p2) ++  p1))}
             update b Nothing p1 p2 | isNothing (morpho p2) = p2 {morpho = Just p1}
+
+            -- Val (Match/Not) has no Eq instance, so dedupe structurally via show.
+            nubFeats = nubBy (\(f,v) (f',v') -> f==f' && show v==show v')
 
             findPattern b []  = QueryPattern { pos = Nothing
                                              , rel = Nothing
@@ -108,7 +120,7 @@ equalTrees (ATab gf ud ts) (ATab gf' _ ts') | gf == gf' = (and eqs, ATab gf ud t
     where (eqs, ts'') = unzip $ map (\(x, y) -> equalTrees x y) (zip ts ts')
 equalTrees (ANode gf ud True cond@(x:xs)) (ANode gf' _ False []) | gf == gf' = (True, ANode gf ud True cond)
 equalTrees (ANode gf ud False []) (ANode gf' _ True cond@(x:xs)) | gf == gf' = (True, ANode gf ud True cond)
-equalTrees (ANode gf ud b1 cond) (ANode gf' _ b2 cond') | gf == gf' = (True, ANode gf ud (b1 && b2) (cond ++ cond'))
+equalTrees (ANode gf ud b1 cond) (ANode gf' _ b2 cond') | gf == gf' = (True, ANode gf ud (b1 && b2) (nub $ cond ++ cond'))
 equalTrees t t' = (False, t)
 
 
@@ -119,43 +131,56 @@ evalToUD cfg (ANode gf ud True cond) = [(ud, concatMap (filter (/= ("", "")) . l
 evalToUD cfg (ANode gf ud False cond) = []
 evalToUD cfg AEmptyNode = []
 
-evalTerm gr cfg t args (LIdent ident, (_, f)) = trace (show f) $ map getPatts res
+evalTerm gr cfg t args (LIdent ident, (_, f)) = map getPatts res
     where
         toTitle (c:cs) = toUpper c:cs
         getMapTypes (RecType ts) =  Map.fromList (map (\(LIdent l, _, t) -> (showRawIdent l, concatMap (\x -> constructTable x gr cfg (toTitle (cfgIso3 cfg)))  (constParam $ findType cfg l t))) ts)
         t' = concatMap filterFields $ fromJust (Map.lookup (showRawIdent ident) (getMapTypes t))
-        res = interpretFun args t' [] f
+        res = interpretFun cfg args t' [] f
 
-        patt' [] [] = [([], [])]
-        -- patt' [] ys = map (\(x,_) -> ([], x)) ys
-        -- patt' xs [] = map (\(x,_) -> (x, [])) xs
-        patt' xs ys = concat [contrast x y | x <- xs, y <- ys]
-        getPatts ((base1, arg1), (base2, arg2)) = ((base1, base2), patt' (getUD arg1) (getUD arg2))
-        getUD = concatMap (evalToUD cfg)
+        fieldTag = filter (/= ("", "")) (lookupRecord cfg (showRawIdent ident))
+
+        patt' _ _ [] [] = [([], [])]
+        patt' canExpress1 canExpress2 xs ys = concat [contrast canExpress1 canExpress2 x y | x <- xs, y <- ys]
+        canExpress base key = maybe False (any (elem key . allUDKeys) . concat . Map.elems)
+                                           (Map.lookup base args)
+ 
+        getPatts ((base1, arg1), (base2, arg2)) = ((base1, base2), [(tagIf base1 tags1, tagIf base2 tags2) | (tags1, tags2) <- patt' (canExpress base1) (canExpress base2) (getUD arg1) (getUD arg2)])
+            where tagIf base tags | base == "vp" = nub (fieldTag ++ tags)
+                                   | otherwise    = tags
+        getUD xs = [ (concatMap snd path ++ ownUd, sharedUd)
+                   | (path, cond) <- xs
+                   , let (ownLits, sharedLits) = partition (Data.List.isPrefixOf "own:") cond
+                   , let ownUd    = concatMap (filter (/= ("", "")) . lookupUDTag cfg . drop 4) ownLits
+                   , let sharedUd = concatMap (filter (/= ("", "")) . lookupUDTag cfg) sharedLits
+                   , consistentTags (concatMap snd path ++ ownUd)
+                   ]
+        consistentTags tags = and [v == v' | (k, v) <- tags, (k', v') <- tags, k == k']
 
 
-contrast (tags1, cond1) (tags2, cond2) | and check1 && and check2 = [(tags1 ++ concat add2, tags2 ++ concat add1)]
+contrast canExpress1 canExpress2 (tags1, cond1) (tags2, cond2)
+    | and ok1 && and ok2 = [(tags1 ++ concat self1 ++ concat cross2, tags2 ++ concat self2 ++ concat cross1)]
     where
-        (check1, add1)  = checkCond cond1 tags2
-        (check2, add2)  = checkCond cond2 tags1
+        (ok1, self1, cross1) = unzip3 (map (\x -> checkTag canExpress2 x tags2) cond1)
+        (ok2, self2, cross2) = unzip3 (map (\x -> checkTag canExpress1 x tags1) cond2)
 
-        checkCond cond tags = unzip $ map (\x -> checkTag x tags) cond
+        checkTag canExpressOther (param, val) tags =
+            case lookup param tags of
+              Just val'                       -> (val == val', [], [])
+              Nothing | canExpressOther param -> (True, [], [(param, val)])
+                      | otherwise              -> (True, [(param, val)], [])
+contrast _ _ (tags1, cond1) (tags2, cond2) = []
 
-        checkTag (param, val) [] = (True, [(param,val)])
-        checkTag (param, val) ((param', val'):tags) | param' == param = (val == val', [])
-        checkTag (param, val) ((param', val'):tags)                   = checkTag (param, val) tags
-contrast (tags1, cond1) (tags2, cond2) = []
-
-interpretFun args t vars (S t1 _ ) = interpretFun args t vars t1
-interpretFun args t vars (T TRaw ts) = concatMap getF ts
+interpretFun cfg args t vars (S t1 _) = interpretFun cfg args t vars t1
+interpretFun cfg args t vars (T TRaw ts) = concatMap getF ts
     where
-        getF (PV y, x) = interpretFun args (concatMap stepF t) (addedVars (showIdent y)) x
-        getF (_, x) = interpretFun args t vars x
+        getF (PV y, x) = interpretFun cfg args (concatMap stepF t) (addedVars (showIdent y)) x
+        getF (_, x) = interpretFun cfg args t vars x
         addedVars y = (y, map getValues t):vars
         stepF (Tab _ _ ts') = ts'
         stepF _ = []
 
-interpretFun args t vars c@(C x1 x2) =  getBases (stripExceptions c)
+interpretFun cfg args t vars c@(C x1 x2) = getBases (stripExceptions c)
      where
         valMap = Map.fromList vars
         f xs = compareTrees (map (\(_,x,_) -> x) xs)
@@ -168,100 +193,109 @@ interpretFun args t vars c@(C x1 x2) =  getBases (stripExceptions c)
         getBases (C c1 c2) = [(annotate c1, annotate c2)]
         getBases _ = []
 
-        annotate x = (findBase x, f (interpret args valMap [] [] [] x))
+        annotate x = let base = findBase x in (base, snd (fun2Table cfg args valMap base [] 0 x))
 
         findBase (P (Vr id) (LIdent id2)) = showIdent id
         findBase (P p (LIdent id2)) = findBase p
         findBase (S s1 s2) = findBase s1
         findBase x = trace ("BASE: " ++ show x) ""
 
+interpretFun cfg args t vars (R x) =  concatMap (\(_, (_, r)) -> interpretFun cfg args t vars r) x
+interpretFun cfg args t vars x = []
 
 
-interpretFun args t vars (R x) = concatMap (\(_, (_, r)) -> interpretFun args t vars r) x
-interpretFun args t vars x = []
-
-interpret args vars vv ts cond (S s1@(T _ _) s2) = interpret args vars (vv' s2) ts cond s1
-    where vv' (P (Vr id) (LIdent id2)) = ((map getValues (fromJust (Map.lookup (showRawIdent id2) (fromJust (Map.lookup (showIdent id) args))))):vv)
-          vv' (Vr id) = fromJust (Map.lookup (showIdent id) vars):vv
-          vv' x = trace (show "vars: " ++ show x) $ []
-interpret args vars vv ts cond (S s1 s2) = interpret args vars vv values cond s2
-    where values = interpret args vars vv ts cond s1
-interpret args vars vv [] cond p@(P (Vr id) (LIdent id2)) = evalRecord (map (\x -> (True, toAnnotated x, x)) values)
+evalSelector :: Map.Map String (Map.Map String [TypeTable]) -> Map.Map String [GFTag] -> String -> Term -> [(GFTag, [GFTag])]
+evalSelector args vars self (S (T TRaw rows) sel) =  concatMap row rows
     where
-        values = fromJust (Map.lookup (showRawIdent id2) (fromJust (Map.lookup (showIdent id) args)))
-        toAnnotated (Tab gf ud ts) = ATab gf ud (map toAnnotated ts)
-        toAnnotated (Node gf ud) = ANode gf ud True []
-        toAnnotated EmptyNode = AEmptyNode
+        selValues = evalSelector args vars self sel
+        literalVals = nub [showIdent p | (PP (_, p) _, _) <- rows]
+        own = case sel of
+                P (Vr v) (LIdent _) | showIdent v == self -> ("own:" ++)
+                _                                          -> id
+        row (PP (_, p) subs, rest) = [(v, nub (map own (pattNames p subs) ++ c)) | (v, c) <- evalSelector args vars self rest ]
+        row (PV p, rest)        = concatMap (\(sv, _) -> evalSelector args (Map.insert (showIdent p) [sv] vars) self rest)
+                                        (filter (\(sv, _) -> sv `notElem` literalVals) selValues)
+        row (_, rest)             = evalSelector args vars self rest
 
-        evalRecord ts | showRawIdent id2 == "s" = ts
-        evalRecord ts = nub $ concatMap (sortTS cond (map getValues values)) ts
+        pattNames p subs = showIdent p : concatMap subNames subs
+        subNames (PP (_, p) subs) = pattNames p subs
+        subNames _                 = []
+evalSelector args vars self (QC (_, v)) = [(showIdent v, [])]
+evalSelector args vars self (Vr id) = [(v, []) | v <- nub (fromMaybe [] (Map.lookup (showIdent id) vars))]
+evalSelector args vars self (P (Vr id) (LIdent id2)) = [(v, []) | v <- nub (map getValues (fromJust (Map.lookup (showRawIdent id2) (fromJust (Map.lookup (showIdent id) args)))))]
+evalSelector args vars self (App (QC (_, v1)) arg) = [(showIdent v1 ++ " " ++ av, ac) | (av, ac) <- evalSelector args vars self arg]
+evalSelector _ _ _ _ = []
 
-interpret args vars vv ts cond (P (Vr id) (LIdent id2)) = nub $ concatMap (sortTS cond (map getValues values)) ts
+
+
+fun2Table :: Config -> Map.Map String (Map.Map String [TypeTable]) -> Map.Map String [GFTag] -> String -> [([(GFTag, UDTag)], [GFTag])] -> Int -> Term -> (Int, [([(GFTag, UDTag)], [GFTag])])
+fun2Table cfg args vars self res idx s@(S (T TRaw _) _) = (idx+1, newRes)
     where
-        values = concatMap filterVal (fromJust (Map.lookup (showRawIdent id2) (fromJust (Map.lookup (showIdent id) args))))
-        filterVal (Tab _ [("", "")] children) = children
-        filterVal x = [x]
-
-interpret args vars vv ts cond (P p (LIdent id2)) = concatMap (sortTS cond [showRawIdent id2]) ts'
-    where ts' = interpret args vars vv ts cond p
-interpret args vars vv ts cond (Vr id)  = trace ("Values: "++ show id ++ " " ++ show values) nub $ concatMap (sortTS cond values) ts
+        leaves = evalSelector args vars self s
+        newRes = nub [(els, nub (cond ++ extraCond)) | (els, cond) <- res, Just (tag, _) <- [atPos els idx], (v, extraCond) <- leaves, tag == v]
+fun2Table cfg args vars self res idx (S s1 s2) = fun2Table cfg args vars self res' idx' s2
+    where (idx', res') = fun2Table cfg args vars self res idx s1
+fun2Table cfg args vars self []  idx t@(P p (LIdent id2))
+    | Just (tags, ts) <- resolveField cfg args t
+    = (idx, map (\r -> (mergeTags tags r, [])) (concatMap flatten ts))
     where
-          values = fromMaybe [] (Map.lookup (showIdent id) vars)
+        mergeTags tags ((gf, ud):rest) = (gf, tags ++ ud) : rest
+        mergeTags tags []               = []
+fun2Table cfg args vars self res idx (P (Vr id) (LIdent id2)) = (idx+1, newRes)
+    where
+        values = map fst (concat $ concatMap flatten (fromJust (Map.lookup (showRawIdent id2) (fromJust (Map.lookup (showIdent id) args)))))
+        newRes = [(els, nub (cond ++ ["own:" ++ tag])) | (els, cond) <- res, Just (tag, _) <- [atPos els idx], tag `elem` values]
+fun2Table cfg args vars self res idx (P p (LIdent id2)) = (idx', res')
+    where (idx', res') = fun2Table cfg args vars self res idx p
+fun2Table cfg args vars self res idx (Vr id) = (idx+1, res)
+fun2Table cfg args vars self res idx (QC (_, v)) = (idx+1, filter (\x -> maybe False ((== showIdent v) . fst) (atPos (fst x) idx)) res)
+fun2Table cfg args vars self _  idx _ = (idx,[])
 
-interpret args vars vv ts cond (QC (_, v)) = concatMap (sortTS cond [showIdent v]) ts
-interpret args vars vv ts cond (App (QC (_, v1)) (QC (_, v2))) = concatMap (sortTS cond [(showIdent v1 ++ " " ++ showIdent v2)]) ts
-interpret args vars vv ts cond (App (QC (_, v1)) ((P (Vr id) (LIdent id2)))) = concatMap (sortTS' cond v1 (map getValues  vals)) ts
-    where vals = fromJust (Map.lookup (showRawIdent id2) (fromJust (Map.lookup (showIdent id) args)))
-interpret args vars vv ts cond (App (QC (_, v1)) (Vr id)) = concatMap (sortTS' cond v1 vals) ts
-    where (vals:vv') = vv
+-- helper functions
+flatten (Tab gf ud t) | isLower (head gf) = map (mergeTag (filter (/= ("", "")) ud)) (concatMap flatten t)
+                       | otherwise         = concatMap (map ((gf, ud):) . flatten) t
+    where
+        mergeTag extra ((gf', ud'):rest) = (gf', extra ++ ud') : rest
+        mergeTag extra []                = []
+flatten (Node gf ud) = [[(gf, ud)]]
+flatten _ = [[]]
+
+atPos xs i | i >= 0 && i < length xs = Just (xs !! i)
+atPos xs i                = Nothing
 
 
-interpret args vars (v:vv) ts cond (T TRaw rows) = trace ("QC: " ++ show v ++ " " ++ show (filter (\(x,_,_) -> x) (concatMap interpretWithCond rows))) $ concatMap interpretWithCond rows
-    where interpretWithCond (PP (_, id) _, t) = interpret args vars ((nub v):vv) ts (nub $ (showIdent id):cond) t
-          interpretWithCond (PV id, t) = interpret args vars ((nub v):vv) ts cond t
-          interpretWithCond (_, t) = interpret args vars vv ts cond t
+resolveField :: Config -> Map.Map String (Map.Map String [TypeTable]) -> Term -> Maybe (UDTag, [TypeTable])
+resolveField cfg args (P (Vr id) (LIdent id2)) =
+    (,) [] <$> (Map.lookup (showRawIdent id2) =<< Map.lookup (showIdent id) args)
+resolveField cfg args (P p (LIdent id2)) = do
+    (tagsSoFar, ts) <- resolveField cfg args p
+    let narrowed = filter (\t -> ttLabel t == showRawIdent id2) ts
+        ownTag   = concatMap (filter (/= ("", "")) . ttTag) narrowed
+    return (tagsSoFar ++ ownTag, concatMap ttChildren narrowed)
+resolveField cfg args _ = Nothing
 
-          getV [] v = v
-          getV ((PP (_, id) _, _):rest) v = getV rest (delete (showIdent id) v)
-          getV x v = v
+ttLabel (Tab gf _ _) = gf
+ttLabel (Node gf _)  = gf
+ttLabel EmptyNode     = ""
 
-interpret args vars vv ts cond (C c1 c2) | c1 `elem` exceptions = interpret args vars vv ts cond c2
-interpret args vars vv ts cond (C c1 c2) | c2 `elem` exceptions = interpret args vars vv ts cond c1
-interpret args vars vv ts _ x = concatMap mapT ts
-    where mapT (b, t, Tab gf ud ts') = map (\t' -> (b, t, t')) ts'
-          mapT (b, t, _) = [(b, t, EmptyNode)]
+ttTag (Tab _ ud _) = ud
+ttTag (Node _ ud)  = ud
+ttTag EmptyNode     = []
+
+ttChildren (Tab _ _ cs) = cs
+ttChildren n@(Node _ _) = [n]
+ttChildren EmptyNode     = [EmptyNode]
 
 findType cfg l (Sort id) | showIdent id == "Str" = [[showRawIdent l]]
-findType cfg l x | null all_labels = findType' cfg x
-    where all_labels = [ud_tag t | t <- cfgMapping cfg, label t == ident2label (identS (showRawIdent l))]
-findType cfg l x = map (\ls -> showRawIdent l : ls) (findType' cfg x)
+findType cfg l x = findType' cfg x
 findType' cfg (Sort id) | showIdent id /= "Str" = [[showIdent id]]
 findType' cfg (QC (_, id)) = [[showIdent id]]
 findType' cfg (Table (QC (_, id)) t) = map (showIdent id:) (findType' cfg t)
-findType' cfg (RecType ts)  = concatMap (\(LIdent id,_,t) -> findType cfg id t) ts
+findType' cfg (RecType ts)  = concatMap (\(LIdent id,_,t) -> findTypeField id t) ts
+    where
+        findTypeField id (Sort tid) | showIdent tid == "Str" = [[showRawIdent id]]
+        findTypeField id t                                    = map (showRawIdent id:) (findType' cfg t)
 findType' cfg _ = [[]]
-
-
-
-sortTS cond v (True, t, t')  = matchTypeTable cond v t t'
-sortTS cond v (False, t, _)  = [(False, t, EmptyNode)]
-
-
-sortTS' cond v1 vs (True, t, t') | found = matchTypeTable (nub $ c ++ cond) v' t t'
-    where v' = map (\v -> showIdent v1 ++ " " ++ v) vs
-          (found, c) = findVal vs t'
-          findVal [] t = (False, [])
-          findVal (v:vs) t | getValues t == showIdent v1 ++ " " ++ v = (True, [v])
-          findVal (v:vs) t = findVal vs t
-
-sortTS' cond v1 vs (_, t, t')  = [(False, t, EmptyNode)]
-
-matchTypeTable cond v t cur@(Node gf ud) = let found = gf `elem` v in [(found, (annotate found cond cur t), EmptyNode)]
-matchTypeTable cond v t cur@(Tab gf ud ts) =
-                                        let found = gf `elem` v
-                                            ann = annotate found cond cur t
-                                        in  map (\t' -> (found, ann, t')) ts
-matchTypeTable cond v t x = [(True, t, EmptyNode)]
 
 
 annotate False cond (Tab gf _ _) t@(ATab gf' ud ts) | gf == gf' = ATab gf ud (map changeToFalse ts)
@@ -274,7 +308,7 @@ annotate True cond (Tab gf _ _) t@(ATab gf' ud ts) | gf == gf' = ATab gf ud (map
         addCond cond (ANode gf ud t cond') = ANode gf ud t (nub $ cond ++ cond')
 annotate b cond cur t@(ATab gf ud ts) = ATab gf ud (map (annotate b cond cur) ts)
 annotate False cond (Node gf ud) t@(ANode gf' _ _ cond') | gf == gf' = ANode gf' ud False cond'
-annotate True cond (Node gf ud) t@(ANode gf' _ _ cond') | gf == gf' = ANode gf' ud True (nub $ cond' ++ cond)
+annotate True cond (Node gf ud) t@(ANode gf' _ _ cond') | gf == gf' = ANode gf' ud True (nub (cond' ++ cond))
 annotate _ cond cur t = t
 
 constructTable :: ParamTable -> Grammar -> Config -> [Char] -> [TypeTable]
@@ -290,37 +324,6 @@ constructTable (ParamT x xs) gr cfg lang =
     where mapValuesToTab [y] = Tab y (lookupUDTag cfg y) (concatMap (\x -> constructTable x gr cfg lang) xs)
           mapValuesToTab (y:y2:ys) = Tab (y ++ " " ++ y2) (lookupUDTag cfg y ++ lookupUDTag cfg y2) (concatMap (\x -> constructTable x gr cfg lang) xs)
             -- Tab y (lookupUDTag y) [Tab y2 (lookupUDTag y2) (constructTable xs gr lang)] 
-
-
-{-constructTable :: [GFTag] -> Grammar -> Config -> String -> [[TypeTable]]
-constructTable []     gr cfg lang = [[EmptyNode]]
--- special case for Str
---constructTable ["Str"] gf lang = 
-constructTable [x]    gr cfg lang = case lookupValues x gr lang of
-    [] -> [[Node x (lookupRecord cfg x)]]
-    t -> [map mapValuesToNode t]
-    where mapValuesToNode [y] = Node y (lookupUDTag cfg y)
-          mapValuesToNode (y:y2:ys) = Node (y ++ " " ++ y2) (lookupUDTag cfg y ++ lookupUDTag cfg y2)
--- special case for Str
-constructTable [x, "Str"] gr cfg lang = case lookupValues x gr lang of
-        [] -> [[Node x (lookupRecord cfg x)]]
-        t  -> [map mapValuesToNode t]
-    where
-            mapValuesToNode [y] = Node y (lookupUDTag cfg y)
-            mapValuesToNode (y:y2:ys) = Node (y ++ " " ++ y2) (lookupUDTag cfg y ++ lookupUDTag cfg y2)
-constructTable (x:"Str":xs) gr cfg lang = case lookupValues x gr lang of
-        [] -> [Node x (lookupRecord cfg x)] : (constructTable xs gr cfg lang)
-        t  -> (map mapValuesToNode t) :  (constructTable xs gr cfg lang)
-    where
-            mapValuesToNode [y] = Node y (lookupUDTag cfg y)
-            mapValuesToNode (y:y2:ys) = Node (y ++ " " ++ y2) (lookupUDTag cfg y ++ lookupUDTag cfg y2)
-constructTable (x:xs) gr cfg lang = 
-    case lookupValues x gr lang of
-        [] -> [[Tab x (lookupRecord cfg x) (concat $ constructTable xs gr cfg lang)]]
-        t -> [map mapValuesToTab t]
-    where mapValuesToTab [y] = Tab y (lookupUDTag cfg y) (concat $ constructTable xs gr cfg lang)
-          mapValuesToTab (y:y2:ys) = Tab (y ++ " " ++ y2) (lookupUDTag cfg y ++ lookupUDTag cfg y2) (concat (constructTable xs gr cfg lang))
-            -- Tab y (lookupUDTag y) [Tab y2 (lookupUDTag y2) (constructTable xs gr lang)] -}
 
 
 lookupUDTag :: Config -> GFTag -> UDTag

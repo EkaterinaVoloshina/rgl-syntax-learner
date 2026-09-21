@@ -20,6 +20,7 @@ import Data.List
 import GF.Data.Operations
 import GF.Infra.Option
 import GF.Grammar.Printer
+import Debug.Trace(trace)
 
 
 -- add output folder
@@ -29,6 +30,7 @@ options =
   , Option [] ["results"] (ReqArg (\s cfg->cfg{cfgResultsFolder=s}) "DIR") "results folder"
   , Option [] ["size"] (ReqArg (\s cfg->cfg{cfgTrainSize=Just (read s)}) "number") "train size"
   , Option [] ["stopping"] (ReqArg (\s cfg->cfg{cfgSyntaxStopping=read s}) "number") "minimal accuracy"
+  , Option [] ["diff"] (ReqArg (\s cfg->cfg{cfgSyntaxDiff=read s}) "number") "difference when adding a new lambda"
   , Option [] ["split"] (ReqArg (\s cfg->cfg{cfgSplit=read s}) "number") "train/test split ratio"
   ]
 
@@ -59,8 +61,12 @@ learn cfg = do
     appendFile (cfgResultsFolder cfg </> cfgLangName cfg ++ "_results.txt") (
         "Train Ratio: " ++ show (fromIntegral (length train') / fromIntegral (length train' + length test')) ++ "\n"
         ++ "Train Size: " ++ show (cfgTrainSize cfg) ++ "\n"
+        ++ "Diff: " ++ show (cfgSyntaxDiff cfg) ++ "\n"
         ++ "Stopping Threshold: " ++ show (cfgSyntaxStopping cfg) ++ "\n"
-        ++ concatMap (\(id, (acc, contr,s,total)) -> showIdent id ++ "\t" ++ show acc ++ " " ++ show total ++ "\nPatterns: \n" ++ concatMap (\x -> show x ++ "\n") s ++ "\nCounterexamples: \n" ++ concatMap (\(x, y) -> show y ++ " " ++ show x ++ "\n") (count (map (\[(_,_,_,m1,_), (_,_,_,m2,_)] -> [m1, m2]) contr)) ++ "\n") res
+        ++ concatMap (\(id, (acc, contr, supp, s, total)) -> showIdent id ++ "\t" ++ show acc ++ " " ++ show total ++ "\nPatterns: \n" ++ concatMap (\x -> show x ++ "\n") s
+        ++ "\nCounterexamples: \n" ++ concatMap (\(x, y) -> show y ++ " " ++ show x ++ "\n") (count (map (\[(_,_,_,m1,_), (_,_,_,m2,_)] -> [m1, m2]) contr))  
+        ++ "\nExamples: " ++ show (length supp) ++ "\n" ++   concatMap (\(x, y) -> show y ++ " " ++ show x ++ "\n") (count (map (\[(_,_,_,m1,_), (_,_,_,m2,_)] -> [m1, m2]) supp))
+         ++ "\n") res
         ++ "\n")
 
     -- block of functions to create modules -- 
@@ -91,7 +97,8 @@ learn cfg = do
     writeFile (cfgOutputFolder cfg </> cfgLangName cfg </> cfgLangModuleFileName cfg "Paradigms" ++ ".gf") (show (ppModule Unqualified (paradigms_mn,paradigms_mo)))
 
 
-learnCN cfg cnc gr noSmarts trees res = do
+learnCN cfg cnc gr noSmarts trees res = trace  "AdjCN" $ do
+    
     let (train, test) = trees
 
     n_ty <- lookupResDef gr (cnc,identS "N")
@@ -130,9 +137,15 @@ learnCN cfg cnc gr noSmarts trees res = do
 
     gr <- modifyCat cfg gr [("AP",ap_ty),("CN",cn_ty)]
 
-    let results = [(name1, eval gr cfg test pattern1 cn_ty adjCN),
+    -- a_p's own var_type must reflect the (possibly isPre-extended) AP type
+    -- BEFORE eval runs, or checkOrder in matchEdges has no way to see that
+    -- word order is lexically variable here and needs to be checked --
+    -- a_p's original var_type (captured above, before combineTerms decided
+    -- used_isPre) never carries isPre otherwise.
+    let pattern1' = [n_p, a_p{var_type=ap_ty}]
+        results = [(name1, eval gr cfg test pattern1' cn_ty adjCN),
                    (name2, eval gr cfg test pattern2 cn_ty advCN)] ++ res
-    
+
 
     return (gr, adjCN, advCN, positA, useN, results)
 
@@ -145,18 +158,18 @@ learnComplSlash cfg cnc gr noSmarts trees res = do
     let v2_p = QueryPattern {pos=Just ["VERB"], rel=Nothing, morpho=Nothing, idx=identS "vp", var_type=v2_ty, lin_order=NA}
         np_p = QueryPattern {pos=Just ["NOUN"], rel = Just "comp:obj", morpho=Nothing, idx=identS "np", var_type=np_ty, lin_order=NA}
         pattern1 = [v2_p,np_p]
-        patts = query cfg train pattern1
+        patts0 = query cfg train pattern1
         mb_compl_ty =
           case v2_ty of
             RecType ltys -> case [ty | (l,_,ty) <- ltys, l == ident2label (identS "c2")] of
                               (ty:_) -> Just ty
                               _      -> Nothing
             _            -> Nothing
-        ctxt =
-          case mb_compl_ty of
-            Nothing       -> pattern2context cfg pattern1 patts noSmarts
+        ctxt =  case mb_compl_ty of
+           
+            Nothing       -> pattern2context cfg pattern1 (map fixCase patts0) noSmarts
             Just compl_ty -> let c2_n (id,lemma,pos,morph,rel) = ((id,"","",[m | m@("Case",c) <- morph],""),P (Vr (idx v2_p)) c2,compl_ty)
-                                 patts' = map (\[v2_n,np_n] -> [(v2_n,Vr (idx v2_p),var_type v2_p),c2_n np_n,(np_n,Vr (idx np_p),var_type np_p)]) patts
+                                 patts' = map (\[v2_n,np_n] -> [(v2_n,Vr (idx v2_p),var_type v2_p),c2_n np_n,(np_n,Vr (idx np_p),var_type np_p)]) patts0
                              in CodeContext [(Vr (idx v2_p),var_type v2_p),(P (Vr (idx v2_p)) c2,compl_ty),(Vr (idx np_p),var_type np_p)]
                                             patts'
                                             noSmarts
@@ -191,11 +204,15 @@ learnComplSlash cfg cnc gr noSmarts trees res = do
 
       unLock (RecType ltys) = RecType [x | x@(l,xs,ty) <- ltys, isNothing (isLockLabel l)]
       c2 = ident2label (identS "c2")
+
+      fixCase ((idx1, lemma1, pos1, patts1, deprel1):noun@(_, _, _, patts2, _):rest) =
+            ((idx1, lemma1, pos1, patts', deprel1): noun:rest)
+            where patts' = patts1 ++ filter (\(x, y) -> x == "Case") patts2
       
       
       
 
-learnPredVP cfg cnc gr noSmarts trees res = do
+learnPredVP cfg cnc gr noSmarts trees res = trace "PredVP" $  do
     let (train, test) = trees
     let name = identS "PredVP"
     np_ty <- lookupResDef gr (cnc,identS "NP")
@@ -204,8 +221,9 @@ learnPredVP cfg cnc gr noSmarts trees res = do
         np_p = QueryPattern {pos=Just ["NOUN"], rel=Just "subj", morpho=Nothing, idx=identS "np", var_type=np_ty, lin_order=NA}
         pattern = [vp_p,np_p]
     let patts = query cfg train pattern
+    trace ("DEBUG PredVP #patts=" ++ show (length patts)) (return ())
     fun <- learnPattern cfg cnc gr name (pattern2context cfg pattern patts noSmarts)
-    
+
     let (_, cl_ty, _, fs) = combineOneTerms gr name fun Nothing np_p vp_p [idx np_p, idx vp_p]
     gr <- modifyCat cfg gr [("Cl", cl_ty)]
 
@@ -214,7 +232,7 @@ learnPredVP cfg cnc gr noSmarts trees res = do
     let results = ((name, eval gr cfg test pattern cl_ty fs):res)
     return (gr, fs, results)
 
-learnAdAP cfg cnc gr snoSmarts trees res = do
+learnAdAP cfg cnc gr snoSmarts trees res = trace "AdAP" $ do
     let (train, test) = trees
     let name = identS "AdAP"
     adv_ty <- lookupResDef gr (cnc,identS "Adv")
@@ -254,8 +272,10 @@ learnPrepNP cfg cnc gr noSmarts trees res = do
                     modifyDefaultIsPre cfg gr (identS "mkPrep") True
             else return gr
 
-
-    let results = (name, eval gr cfg test pattern np_ty fun):res
+    let prep_p' | used_isPre = prep_p{var_type=extendTypeWithIsPre prep_ty}
+                | otherwise  = prep_p
+        pattern' = [prep_p', np_p]
+        results = (name, eval gr cfg test pattern' np_ty fun):res
     return (gr, fun, results)
 
     where
