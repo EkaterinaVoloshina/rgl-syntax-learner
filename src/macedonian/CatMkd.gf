@@ -1,231 +1,56 @@
-concrete CatMkd of Cat = CommonX ** open ResMkd,Prelude in {
-  flags
-    coding = "UTF-8" ;
-  lincat A = {s : Species => GenNum => Str; adverb : Str} ;
-  linref A = \a -> a.s ! Indef ! GSg Masc ;
-  lincat A2 = {s : Species => GenNum => Str; adverb : Str;
-               c2 : {s : Str}} ;
-  linref A2 = \a -> a.s ! Indef ! GSg Masc ;
-  lincat ACard = {s : Str} ;
-  lincat AP = {s : Species => GenNum => Str; isPre : Bool} ;
-  lincat CN = {s : Species => Number => Str; count_form : Str;
-               vocative : Number => Str; g : Gender} ;
-  lincat Card = {s : Str} ;
-  lincat Cl = {present : Aspect => Number => Str;
-               aorist : Number => Str; imperfect : Number => Str;
-               participle : {aorist : Aspect => Str; perfect : Aspect => Str}} ;
-  lincat ClSlash = {s : Str} ;
-  lincat Comp = {s : Str} ;
-  lincat Conj = {s : Str} ;
-  lincat DAP = {s : Str} ;
-  lincat Decimal = {s : Str; n : Number; hasDot : Bool} ;
-  lincat Det = {s : Str; n : Number; sp : Species} ;
-  lincat Digits = {s : Str; n : Number; tail : DTail} ;
-  lincat GN = {s : Str} ;
-  lincat IComp = {s : Str} ;
-  lincat IDet = {s : Str} ;
-  lincat IP = {s : Str} ;
-  lincat IQuant = {s : Str} ;
-  lincat Imp = {s : Str} ;
-  lincat LN = {s : Str} ;
-  lincat N = {s : Species => Number => Str; count_form : Str;
-              vocative : Number => Str; rel : Species => GenNum => Str;
-              relType : NRelType; g : Gender} ;
-  linref N = \n -> n.s ! Indef ! Sg ;
-  lincat N2 = {s : Species => Number => Str; count_form : Str;
-               vocative : Number => Str; rel : Species => GenNum => Str;
-               relType : NRelType; g : Gender; c2 : {s : Str}} ;
-  linref N2 = \n -> n.s ! Indef ! Sg ;
-  lincat N3 = {s : Species => Number => Str; count_form : Str;
-               vocative : Number => Str; rel : Species => GenNum => Str;
-               relType : NRelType; g : Gender; c2 : {s : Str}; c3 : {s : Str}} ;
-  linref N3 = \n -> n.s ! Indef ! Sg ;
-  lincat NP = {s : Str; vocative : Str} ;
-  lincat Num = {s : Str; n : Number} ;
-  lincat Numeral = {s : Str} ;
-  lincat Ord = {s : Str} ;
-  lincat PN = {s : Str} ;
-  lincat Predet = {s : Str} ;
-  lincat Prep = {s : Str} ;
-  lincat Pron = {s : Role => Str; clitic : Case => Str; g : GenNum;
-                 p : Person} ;
-  lincat QCl = {s : Str} ;
-  lincat QS = {s : Str} ;
-  lincat Quant = {s : Str; sp : Species} ;
-  lincat RCl = {s : Str} ;
-  lincat RP = {s : GenNum => Str} ;
-  lincat RS = {s : Str} ;
-  lincat S = {s : Str} ;
-  lincat SN = {s : Str} ;
-  lincat SSlash = {s : Str} ;
-  lincat Subj = {s : Str} ;
-  lincat V = {present : Aspect => Number => Person => Str;
-              aorist : Number => Person => Str;
-              imperfect : Aspect => Number => Person => Str;
-              imperative : Aspect => Number => Str;
-              participle : {aorist : Aspect => GenNum => Str;
-                            imperfect : GenNum => Str; perfect : Aspect => Str;
-                            adjectival : Aspect => Str; adverbial : Str};
-              noun_from_verb : Str; vtype : VType} ;
-  linref V = \v -> v.present ! Imperfective ! Sg ! P3
-                     ++ case <v.vtype : VType> of {
-                          VNormal => [];
-                          VMedial Acc => "се";
-                          VMedial Dat => "си"
-                        } ;
-  lincat V2 = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Aspect => Number => Person => Str;
-               imperative : Aspect => Number => Str;
-               participle : {aorist : Aspect => GenNum => Str;
-                             imperfect : GenNum => Str; perfect : Aspect => Str;
-                             adjectival : Aspect => Str; adverbial : Str};
-               noun_from_verb : Str; vtype : VType; c2 : {s : Str}} ;
-  linref V2 = \v -> v.present ! Imperfective ! Sg ! P3
-                      ++ case <v.vtype : VType> of {
-                           VNormal => [];
-                           VMedial Acc => "се";
-                           VMedial Dat => "си"
-                         } ;
-  lincat V2A = {present : Aspect => Number => Person => Str;
-                aorist : Number => Person => Str;
-                imperfect : Aspect => Number => Person => Str;
-                imperative : Aspect => Number => Str;
-                participle : {aorist : Aspect => GenNum => Str;
-                              imperfect : GenNum => Str; perfect : Aspect => Str;
-                              adjectival : Aspect => Str; adverbial : Str};
-                noun_from_verb : Str; vtype : VType; c2 : {s : Str};
-                c3 : {s : Str}} ;
-  linref V2A = \v -> v.present ! Imperfective ! Sg ! P3
-                       ++ case <v.vtype : VType> of {
-                            VNormal => [];
-                            VMedial Acc => "се";
-                            VMedial Dat => "си"
-                          } ;
-  lincat V2Q = {present : Aspect => Number => Person => Str;
-                aorist : Number => Person => Str;
-                imperfect : Aspect => Number => Person => Str;
-                imperative : Aspect => Number => Str;
-                participle : {aorist : Aspect => GenNum => Str;
-                              imperfect : GenNum => Str; perfect : Aspect => Str;
-                              adjectival : Aspect => Str; adverbial : Str};
-                noun_from_verb : Str; vtype : VType; c2 : {s : Str}} ;
-  linref V2Q = \v -> v.present ! Imperfective ! Sg ! P3
-                       ++ case <v.vtype : VType> of {
-                            VNormal => [];
-                            VMedial Acc => "се";
-                            VMedial Dat => "си"
-                          } ;
-  lincat V2S = {present : Aspect => Number => Person => Str;
-                aorist : Number => Person => Str;
-                imperfect : Aspect => Number => Person => Str;
-                imperative : Aspect => Number => Str;
-                participle : {aorist : Aspect => GenNum => Str;
-                              imperfect : GenNum => Str; perfect : Aspect => Str;
-                              adjectival : Aspect => Str; adverbial : Str};
-                noun_from_verb : Str; vtype : VType; c2 : {s : Str}} ;
-  linref V2S = \v -> v.present ! Imperfective ! Sg ! P3
-                       ++ case <v.vtype : VType> of {
-                            VNormal => [];
-                            VMedial Acc => "се";
-                            VMedial Dat => "си"
-                          } ;
-  lincat V2V = {present : Aspect => Number => Person => Str;
-                aorist : Number => Person => Str;
-                imperfect : Aspect => Number => Person => Str;
-                imperative : Aspect => Number => Str;
-                participle : {aorist : Aspect => GenNum => Str;
-                              imperfect : GenNum => Str; perfect : Aspect => Str;
-                              adjectival : Aspect => Str; adverbial : Str};
-                noun_from_verb : Str; vtype : VType; c2 : {s : Str};
-                c3 : {s : Str}} ;
-  linref V2V = \v -> v.present ! Imperfective ! Sg ! P3
-                       ++ case <v.vtype : VType> of {
-                            VNormal => [];
-                            VMedial Acc => "се";
-                            VMedial Dat => "си"
-                          } ;
-  lincat V3 = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Aspect => Number => Person => Str;
-               imperative : Aspect => Number => Str;
-               participle : {aorist : Aspect => GenNum => Str;
-                             imperfect : GenNum => Str; perfect : Aspect => Str;
-                             adjectival : Aspect => Str; adverbial : Str};
-               noun_from_verb : Str; vtype : VType; c2 : {s : Str};
-               c3 : {s : Str}} ;
-  linref V3 = \v -> v.present ! Imperfective ! Sg ! P3
-                      ++ case <v.vtype : VType> of {
-                           VNormal => [];
-                           VMedial Acc => "се";
-                           VMedial Dat => "си"
-                         } ;
-  lincat VA = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Aspect => Number => Person => Str;
-               imperative : Aspect => Number => Str;
-               participle : {aorist : Aspect => GenNum => Str;
-                             imperfect : GenNum => Str; perfect : Aspect => Str;
-                             adjectival : Aspect => Str; adverbial : Str};
-               noun_from_verb : Str; vtype : VType} ;
-  linref VA = \v -> v.present ! Imperfective ! Sg ! P3
-                      ++ case <v.vtype : VType> of {
-                           VNormal => [];
-                           VMedial Acc => "се";
-                           VMedial Dat => "си"
-                         } ;
-  lincat VP = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Number => Person => Str; imperative : Str;
-               participle : {aorist : Aspect => Str; perfect : Aspect => Str}} ;
-  lincat VPSlash = {present : Aspect => Number => Person => Str;
-                    aorist : Number => Person => Str;
-                    imperfect : Aspect => Number => Person => Str;
-                    imperative : Aspect => Number => Str;
-                    participle : {aorist : Aspect => GenNum => Str;
-                                  imperfect : GenNum => Str; perfect : Aspect => Str;
-                                  adjectival : Aspect => Str; adverbial : Str};
-                    noun_from_verb : Str; vtype : VType} ;
-  lincat VQ = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Aspect => Number => Person => Str;
-               imperative : Aspect => Number => Str;
-               participle : {aorist : Aspect => GenNum => Str;
-                             imperfect : GenNum => Str; perfect : Aspect => Str;
-                             adjectival : Aspect => Str; adverbial : Str};
-               noun_from_verb : Str; vtype : VType} ;
-  linref VQ = \v -> v.present ! Imperfective ! Sg ! P3
-                      ++ case <v.vtype : VType> of {
-                           VNormal => [];
-                           VMedial Acc => "се";
-                           VMedial Dat => "си"
-                         } ;
-  lincat VS = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Aspect => Number => Person => Str;
-               imperative : Aspect => Number => Str;
-               participle : {aorist : Aspect => GenNum => Str;
-                             imperfect : GenNum => Str; perfect : Aspect => Str;
-                             adjectival : Aspect => Str; adverbial : Str};
-               noun_from_verb : Str; vtype : VType} ;
-  linref VS = \v -> v.present ! Imperfective ! Sg ! P3
-                      ++ case <v.vtype : VType> of {
-                           VNormal => [];
-                           VMedial Acc => "се";
-                           VMedial Dat => "си"
-                         } ;
-  lincat VV = {present : Aspect => Number => Person => Str;
-               aorist : Number => Person => Str;
-               imperfect : Aspect => Number => Person => Str;
-               imperative : Aspect => Number => Str;
-               participle : {aorist : Aspect => GenNum => Str;
-                             imperfect : GenNum => Str; perfect : Aspect => Str;
-                             adjectival : Aspect => Str; adverbial : Str};
-               noun_from_verb : Str; vtype : VType} ;
-  linref VV = \v -> v.present ! Imperfective ! Sg ! P3
-                      ++ case <v.vtype : VType> of {
-                           VNormal => [];
-                           VMedial Acc => "се";
-                           VMedial Dat => "си"
-                         } ;
+concrete CatMkd of Cat = CommonX - [Temp,Tense] ** open ParamX, ResMkd, Prelude, Predef in {
+
+lincat
+  Temp  = {s : Str ; t : ResMkd.Tense ; a : Anteriority} ;
+  Tense = {s : Str ; t : ResMkd.Tense} ;
+
+lincat N = Noun ;
+lincat N2 = Noun ** {c2 : Compl} ;
+lincat N3 = Noun ** {c2,c3 : Compl} ;
+lincat CN = {s: Species => Number => Str; count_form: Str; vocative: Number => Str; g: Gender} ;
+lincat V, VA, VV, VS, VQ = Verb ;
+lincat V2, V2S, V2Q = Verb ** {c2 : Compl} ;
+lincat V3, V2A, V2V = Verb ** {c2,c3 : Compl} ;
+lincat A = Adj ;
+lincat A2 = Adj ** {c2 : Compl} ;
+lincat Pron = Pronoun ;
+lincat Prep = Compl ;
+lincat Decimal = {s : Str; n : Number; hasDot : Bool} ;
+lincat Digits = {s : Str; n : Number; tail : DTail} ;
+lincat Numeral = {s : Str; n : Number} ;
+
+linref N,N2,N3 = \n -> n.s ! Indef ! Sg ;
+linref V, VA, VV, VS, VQ, V2, V2S, V2Q, V3, V2A, V2V = 
+  \v -> v.present ! Imperfective ! Sg ! P3 ++
+        case v.vtype of {
+          VNormal => [] ;
+          VMedial Acc => "се" ;
+          VMedial Dat => "си"
+        } ;
+linref A, A2 = \a -> a.s ! Indef ! GSg Masc ;
+
+lincat AP = {s : Species => GenNum => Str; isPre : Bool} ;
+lincat NP = {s : Role => Str; vocative: Str; a : Agr} ;
+lincat Num, Card, ACard = {s : Str; n : NNumber} ;
+lincat Quant = {s : GenNum => Str; sp : Species} ;
+lincat Ord = {s : Species => GenNum => Str} ;
+lincat Det, DAP = {s : Gender => Str; n : NNumber; sp : Species} ;
+
+lincat VP = Verb ** {compl : Agr => Str} ;
+lincat VPSlash = Verb ** {compl : Agr => Str; c2 : Compl} ;
+lincat S,QS = {s : Str} ;
+lincat RS = {s : GenNum => Str} ;
+lincat Cl = {s : Order => ResMkd.Tense => Anteriority => Polarity => Str} ;
+lincat QCl = {s : ResMkd.Tense => Anteriority => Polarity => Str} ;
+lincat RCl = {s : GenNum => ResMkd.Tense => Anteriority => Polarity => Str} ;
+lincat RP = {s : GenNum => Str} ;
+lincat IP = {s : Str; g : GenNum} ;
+lincat IQuant = {s : GenNum => Str} ;
+lincat IDet = {s : Gender => Str; n : Number} ;
+lincat Subj = {s : Str} ;
+lincat Imp = {s : Polarity => GenNum => Str} ;
+lincat Comp = {s : GenNum => Str} ;
+
+lincat Conj = {s : Str; sep : Ints 3; n : Number} ;
+
 }

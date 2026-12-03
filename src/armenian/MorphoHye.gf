@@ -6,7 +6,7 @@ mkV001 : Str -> V ;
 mkV001 base =
   case base of {
     base_1+"ել" => lin V
-      { s = base_1+"ել" ;
+      { infinitive = base_1+"ել" ;
         causative = base_1+"եցնել" ;
         conditional = table {
                         Perfect => table {
@@ -106,7 +106,7 @@ mkV002 : Str -> V ;
 mkV002 base =
   case base of {
     base_1+"ալ" => lin V
-      { s = base_1+"ալ" ;
+      { infinitive = base_1+"ալ" ;
         causative = base_1+"ացնել" ;
         conditional = table {
                         Perfect => table {
@@ -206,7 +206,7 @@ mkV003 : Str -> V ;
 mkV003 base =
   case base of {
     base_1+"նել" => lin V
-      { s = base_1+"նել" ;
+      { infinitive = base_1+"նել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -306,7 +306,7 @@ mkV004 : Str -> V ;
 mkV004 base =
   case base of {
     base_1+"նալ" => lin V
-      { s = base_1+"նալ" ;
+      { infinitive = base_1+"նալ" ;
         causative = base_1+"ցնել" ;
         conditional = table {
                         Perfect => table {
@@ -406,7 +406,7 @@ mkV005 : Str -> V ;
 mkV005 base =
   case base of {
     base_1+"ռնալ" => lin V
-      { s = base_1+"ռնալ" ;
+      { infinitive = base_1+"ռնալ" ;
         causative = base_1+"րձնել" ;
         conditional = table {
                         Perfect => table {
@@ -506,7 +506,7 @@ mkV006 : Str -> V ;
 mkV006 base =
   case base of {
     "երթալ" => lin V
-      { s = "երթալ" ;
+      { infinitive = "երթալ" ;
         causative = "գնացնել" ;
         conditional = table {
                         Perfect => table {
@@ -606,7 +606,7 @@ mkV007 : Str -> V ;
 mkV007 base =
   case base of {
     "էթալ" => lin V
-      { s = "էթալ" ;
+      { infinitive = "էթալ" ;
         causative = "գնացնել" ;
         conditional = table {
                         Perfect => table {
@@ -706,7 +706,7 @@ mkV008 : Str -> V ;
 mkV008 base =
   case base of {
     base_1+"նել" => lin V
-      { s = base_1+"նել" ;
+      { infinitive = base_1+"նել" ;
         causative = base_1+"ցնել" ;
         conditional = table {
                         Perfect => table {
@@ -806,7 +806,7 @@ mkV009 : Str -> V ;
 mkV009 base =
   case base of {
     "ըլնել" => lin V
-      { s = "ըլնել" ;
+      { infinitive = "ըլնել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -906,7 +906,7 @@ mkV010 : Str -> V ;
 mkV010 base =
   case base of {
     base_1+"նալ" => lin V
-      { s = base_1+"նալ" ;
+      { infinitive = base_1+"նալ" ;
         causative = base_1+"ցնել" ;
         conditional = table {
                         Perfect => table {
@@ -1006,7 +1006,7 @@ mkV011 : Str -> V ;
 mkV011 base =
   case base of {
     base_1+"ալ" => lin V
-      { s = base_1+"ալ" ;
+      { infinitive = base_1+"ալ" ;
         causative = base_1+"ացնել" ;
         conditional = table {
                         Perfect => table {
@@ -1106,7 +1106,7 @@ mkV012 : Str -> V ;
 mkV012 base =
   case base of {
     base_1+"ել" => lin V
-      { s = base_1+"ել" ;
+      { infinitive = base_1+"ել" ;
         causative = base_1+"եցնել" ;
         conditional = table {
                         Perfect => table {
@@ -1206,7 +1206,7 @@ mkV013 : Str -> V ;
 mkV013 base =
   case base of {
     base_1@?+base_2+"ել" => lin V
-      { s = base_1+base_2+"ել" ;
+      { infinitive = base_1+base_2+"ել" ;
         causative = base_1+base_2+"եցնել" ;
         conditional = table {
                         Perfect => table {
@@ -1306,7 +1306,7 @@ mkV014 : Str -> V ;
 mkV014 base =
   case base of {
     base_1+base_2@(?+?)+"նել" => lin V
-      { s = base_1+base_2+"նել" ;
+      { infinitive = base_1+base_2+"նել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -1406,7 +1406,7 @@ mkV015 : Str -> V ;
 mkV015 base =
   case base of {
     base_1@?+base_2+"նալ" => lin V
-      { s = base_1+base_2+"նալ" ;
+      { infinitive = base_1+base_2+"նալ" ;
         causative = base_1+base_2+"ցնել" ;
         conditional = table {
                         Perfect => table {
@@ -1506,7 +1506,7 @@ mkV016 : Str -> V ;
 mkV016 base =
   case base of {
     base_1+base_2@(?+?+?+?)+"ել" => lin V
-      { s = base_1+base_2+"ել" ;
+      { infinitive = base_1+base_2+"ել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -1606,7 +1606,7 @@ mkV017 : Str -> V ;
 mkV017 base =
   case base of {
     base_1+base_2@(?+?+?)+"նել" => lin V
-      { s = base_1+base_2+"նել" ;
+      { infinitive = base_1+base_2+"նել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -1706,7 +1706,7 @@ mkV018 : Str -> V ;
 mkV018 base =
   case base of {
     base_1+"ել" => lin V
-      { s = base_1+"ել" ;
+      { infinitive = base_1+"ել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -1806,7 +1806,7 @@ mkV019 : Str -> V ;
 mkV019 base =
   case base of {
     base_1+base_2@(?+?+?)+"ալ" => lin V
-      { s = base_1+base_2+"ալ" ;
+      { infinitive = base_1+base_2+"ալ" ;
         causative = base_1+base_2+"ացնել" ;
         conditional = table {
                         Perfect => table {
@@ -1906,7 +1906,7 @@ mkV020 : Str -> V ;
 mkV020 base =
   case base of {
     base_1+"նալ" => lin V
-      { s = base_1+"նալ" ;
+      { infinitive = base_1+"նալ" ;
         causative = base_1+"ցնել" ;
         conditional = table {
                         Perfect => table {
@@ -2006,7 +2006,7 @@ mkV021 : Str -> V ;
 mkV021 base =
   case base of {
     base_1+base_2@(?+?)+"ել" => lin V
-      { s = base_1+base_2+"ել" ;
+      { infinitive = base_1+base_2+"ել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {
@@ -2106,7 +2106,7 @@ mkV022 : Str -> V ;
 mkV022 base =
   case base of {
     base_1+"ռնալ" => lin V
-      { s = base_1+"ռնալ" ;
+      { infinitive = base_1+"ռնալ" ;
         causative = base_1+"րձնել" ;
         conditional = table {
                         Perfect => table {
@@ -2206,7 +2206,7 @@ mkV023 : Str -> V ;
 mkV023 base =
   case base of {
     base_1+"նալ" => lin V
-      { s = base_1+"նալ" ;
+      { infinitive = base_1+"նալ" ;
         causative = base_1+"սնել" ;
         conditional = table {
                         Perfect => table {
@@ -2306,7 +2306,7 @@ mkV024 : Str -> V ;
 mkV024 base =
   case base of {
     base_1+"նալ" => lin V
-      { s = base_1+"նալ" ;
+      { infinitive = base_1+"նալ" ;
         causative = base_1+"նել" ;
         conditional = table {
                         Perfect => table {
@@ -2406,7 +2406,7 @@ mkV025 : Str -> V ;
 mkV025 base =
   case base of {
     base_1+base_2@?+"ել" => lin V
-      { s = base_1+base_2+"ել" ;
+      { infinitive = base_1+base_2+"ել" ;
         causative = nonExist ;
         conditional = table {
                         Perfect => table {

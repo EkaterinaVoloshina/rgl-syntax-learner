@@ -12,7 +12,7 @@ lin
       t="v" ;
       s1="" ;
       s2=heading1 "Infinitive" ++
-         paragraph (x.s) ++
+         paragraph (x.infinitive) ++
          heading1 "Converb" ++
          frameTable (
            tr (th "Imperfective" ++ td (x.converb.imperfective)) ++

@@ -1,0 +1,1 @@
+Snapshot of the kazakh grammar taken from gf-rgl commit caaa5ab8716b74bb7c043ec5efc5ae37c025db9e (2026-10-03).

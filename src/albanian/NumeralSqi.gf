@@ -49,11 +49,11 @@ lincat Dig = {s : Str; n : Number} ;
 
 lin IDig d = d ** {tail = T1} ;
 
-    IIDig d i = {
+  {-}  IIDig d i = {
       s = d.s ++ spaceIf i.tail ++ i.s ;
       n = Pl ;
       tail = inc i.tail
-    } ;
+    } ; -}
 
     D_0 = mkDig "0" Pl ;
     D_1 = mkDig "1" Sg ;
